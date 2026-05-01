@@ -18,7 +18,7 @@ void setup() {
   digitalWrite(DIR_PIN,    HIGH);
   digitalWrite(ENABLE_PIN, LOW);
   
-  Serial.println("Sensor ready");
+  Serial.println("ready");
 }
 
 void loop() {
@@ -33,6 +33,6 @@ void loop() {
 
   if (millis() - lastPrint >= PRINT_INTERVAL) {
     lastPrint = millis();
-    Serial.println(state == LOW ? "Motor HIGH" : "Motor LOW");
+    Serial.println(state == LOW ? "motor HIGH" : "motor LOW");
   }
 }
