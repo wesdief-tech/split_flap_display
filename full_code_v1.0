@@ -1,0 +1,76 @@
+from machine import Pin
+import time
+
+STEP_DELAY_NS   = 700_000  # 1_000_000 - 1ms (slower but more stability)
+PAUSE_DURATION  = 2.0  # sec     
+IGNORE_DURATION = 1500 # ms   
+
+motor = [Pin(i, Pin.OUT) for i in range(4)]
+hall  =  Pin(4, Pin.IN, Pin.PULL_UP)
+
+HALF_STEP = [
+    (1, 0, 0, 0),
+    (1, 1, 0, 0),
+    (0, 1, 0, 0),
+    (0, 1, 1, 0),
+    (0, 0, 1, 0),
+    (0, 0, 1, 1),
+    (0, 0, 0, 1),
+    (1, 0, 0, 1),
+]
+
+step_index  = 0
+total_steps = 0
+
+def do_step():
+    global step_index, total_steps
+    for i, pin in enumerate(motor):
+        pin.value(HALF_STEP[step_index][i])
+    step_index  = (step_index + 1) % 8
+    total_steps += 1
+    # Busy-wait statt sleep → präziseres Timing
+    start = time.time_ns()
+    while time.time_ns() - start < STEP_DELAY_NS:
+        pass
+
+def motor_off():
+    for pin in motor:
+        pin.value(0)
+
+def hall_active():
+    return not hall.value()   # Active LOW
+    
+print("=" * 40)
+print("  Split Flap – MicroPython")
+print(f"  Pause      : {PAUSE_DURATION}s")
+print(f"  Hall-Ignore: {IGNORE_DURATION}ms")
+print(f"  Step-Delay : {STEP_DELAY_NS // 1_000_000}ms ({STEP_DELAY_NS}ns)")
+print("=" * 40)
+
+ignore_until = time.ticks_ms()
+last_print   = time.ticks_ms()
+
+while True:
+    now      = time.ticks_ms()
+    ignoring = time.ticks_diff(ignore_until, now) > 0
+
+    if hall_active() and not ignoring:
+        motor_off()
+        print(f"\n[HALL]  Signal erkannt | Steps: {total_steps}")
+        print(f"[PAUSE] {PAUSE_DURATION}s ...")
+
+        time.sleep(PAUSE_DURATION)
+
+        ignore_until = time.ticks_add(time.ticks_ms(), IGNORE_DURATION)
+        print(f"[RUN]   Weiter | Hall-Ignore {IGNORE_DURATION}ms aktiv")
+
+    else:
+        do_step()
+
+        if time.ticks_diff(now, last_print) >= 500:
+            last_print = now
+            if ignoring:
+                rem = time.ticks_diff(ignore_until, now)
+                print(f"[STEP]  {total_steps:>6}  |  Ignore noch {rem}ms")
+            else:
+                print(f"[STEP]  {total_steps:>6}  |  warte auf Hall ...")
